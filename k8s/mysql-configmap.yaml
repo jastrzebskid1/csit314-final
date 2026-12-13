@@ -1,0 +1,16 @@
+# Task 4: ConfigMap holding the MySQL database name, username and password.
+# Used by mysql-deployment.yaml (to create the DB + user on first start) and by
+# webapp-deployment.yaml (so the Spring Boot app can log in).
+# NOTE: the assignment asks for a ConfigMap. In production, passwords belong in a
+# Secret (kind: Secret) because ConfigMaps are stored and shown in plain text.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  labels:
+    app: mysql
+data:
+  MYSQL_DATABASE: csit314db
+  MYSQL_USER: csit314user
+  MYSQL_PASSWORD: Csit314UserPass!
+  MYSQL_ROOT_PASSWORD: Csit314RootPass!

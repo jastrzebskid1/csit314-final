@@ -1,0 +1,17 @@
+# Task 8: PersistentVolumeClaim - MySQL's request for storage.
+# storageClassName "manual" + volumeName make it bind to mysql-pv from pv.yaml
+# (instead of Minikube creating a new volume automatically).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  labels:
+    app: mysql
+spec:
+  storageClassName: manual
+  volumeName: mysql-pv
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

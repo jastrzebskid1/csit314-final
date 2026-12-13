@@ -1,0 +1,55 @@
+# Task 6: the Spring Boot webapp.
+# Image csit314-webapp:1 is built inside Minikube by deploy.sh
+# (minikube image build -t csit314-webapp:1 .), so it is never pulled from a registry.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp
+  labels:
+    app: webapp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webapp
+  template:
+    metadata:
+      labels:
+        app: webapp
+    spec:
+      enableServiceLinks: false   # don't inject JENKINS_PORT/NEXUS_PORT-style variables
+      initContainers:
+        # Wait until MySQL accepts connections so Spring Boot doesn't crash on startup.
+        - name: wait-for-mysql
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z mysql-service 3306; do echo waiting for mysql; sleep 3; done"]
+      containers:
+        - name: webapp
+          image: csit314-webapp:1
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes            # switches the app from H2 to MySQL
+            - name: MYSQL_HOST
+              value: mysql-service         # Service name from service.yaml
+            - name: MYSQL_DATABASE
+              valueFrom: { configMapKeyRef: { name: mysql-config, key: MYSQL_DATABASE } }
+            - name: MYSQL_USER
+              valueFrom: { configMapKeyRef: { name: mysql-config, key: MYSQL_USER } }
+            - name: MYSQL_PASSWORD
+              valueFrom: { configMapKeyRef: { name: mysql-config, key: MYSQL_PASSWORD } }
+          startupProbe:                    # allow up to 5 minutes to start on a busy VM
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits:   { memory: 768Mi }

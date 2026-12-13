@@ -1,0 +1,57 @@
+# Task 1: Jenkins LTS (its built-in JDK 21 also runs the project's Maven wrapper).
+# jenkins-home is a PVC so plugins, credentials and jobs survive a pod restart.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jenkins-home
+  labels:
+    app: jenkins
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jenkins
+  labels:
+    app: jenkins
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 1200   # the first image pull can be slow
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: jenkins
+  template:
+    metadata:
+      labels:
+        app: jenkins
+    spec:
+      enableServiceLinks: false   # don't inject JENKINS_PORT/NEXUS_PORT-style variables
+      securityContext:
+        fsGroup: 1000          # jenkins user can write to the volume
+      containers:
+        - name: jenkins
+          image: jenkins/jenkins:lts-jdk21
+          ports:
+            - containerPort: 8080    # web UI
+            - containerPort: 50000   # inbound agents
+          volumeMounts:
+            - name: jenkins-home
+              mountPath: /var/jenkins_home
+          readinessProbe:
+            httpGet: { path: /login, port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 200m, memory: 768Mi }
+            limits:   { memory: 2Gi }
+      volumes:
+        - name: jenkins-home
+          persistentVolumeClaim:
+            claimName: jenkins-home

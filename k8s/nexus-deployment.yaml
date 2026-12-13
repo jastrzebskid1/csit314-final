@@ -1,0 +1,59 @@
+# Task 2: Sonatype Nexus Repository 3 (stores the JAR pushed by the Jenkinsfile).
+# nexus-data is a PVC so repositories and the admin password survive a pod restart.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nexus-data
+  labels:
+    app: nexus
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus
+  labels:
+    app: nexus
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 1200   # the first image pull and start can be slow
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: nexus
+  template:
+    metadata:
+      labels:
+        app: nexus
+    spec:
+      enableServiceLinks: false   # don't inject JENKINS_PORT/NEXUS_PORT-style variables
+      securityContext:
+        fsGroup: 200           # nexus user (uid 200) can write to the volume
+      containers:
+        - name: nexus
+          image: sonatype/nexus3:latest
+          env:
+            - name: INSTALL4J_ADD_VM_PARAMS   # keep Nexus' Java heap small enough for Minikube
+              value: "-Xms1024m -Xmx1024m -XX:MaxDirectMemorySize=1024m -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+          ports:
+            - containerPort: 8081
+          volumeMounts:
+            - name: nexus-data
+              mountPath: /nexus-data
+          readinessProbe:
+            httpGet: { path: /service/rest/v1/status, port: 8081 }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 200m, memory: 1536Mi }
+            limits:   { memory: 3Gi }
+      volumes:
+        - name: nexus-data
+          persistentVolumeClaim:
+            claimName: nexus-data
